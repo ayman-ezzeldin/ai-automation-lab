@@ -4,7 +4,8 @@
   "description": "Step-by-step lab for learning LLM Tool Calling, AI Automation, and Full-Stack integration",
   "type": "module",
   "scripts": {
-    "step1": "tsx index.ts"
+    "step1": "tsx index.ts",
+    "step2": "tsx step2-chat.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

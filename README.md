@@ -21,3 +21,17 @@ Demonstrates how a TypeScript backend connects a Gemini model (`gemini-3.5-flash
    npm run step1
    ```
    The Arabic response is printed to the console and saved in UTF-8 to `output.txt`.
+
+## Step 2: Multi-Turn AI Sales Chat + Order Creation
+
+Builds on Step 1 with two core agent concepts:
+
+- **Conversation Memory (`history`)**: Keeps full multi-turn context so follow-up messages remember earlier products.
+- **Action Tool (`createOrder`)**: Collects `productName`, `customerName`, and `phone`, validates stock, and persists orders to `orders.json`.
+- **Chat Log**: Saves the full transcript (including Arabic replies and tool calls) in UTF-8 to `chat-log.txt`.
+
+Run Step 2:
+```bash
+npm run step2
+```
+Type `exit` to quit.
