@@ -1,0 +1,18 @@
+{
+  "name": "ai-automation-lab",
+  "version": "1.0.0",
+  "description": "Step-by-step lab for learning LLM Tool Calling, AI Automation, and Full-Stack integration",
+  "type": "module",
+  "scripts": {
+    "step1": "tsx index.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
