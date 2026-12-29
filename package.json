@@ -7,7 +7,8 @@
     "step1": "tsx index.ts",
     "step2": "tsx step2-chat.ts",
     "step3": "tsx step3-invoice.ts",
-    "step4": "tsx step4-invoice-vision.ts"
+    "step4": "tsx step4-invoice-vision.ts",
+    "step5": "tsx step5-server.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

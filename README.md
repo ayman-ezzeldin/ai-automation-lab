@@ -62,3 +62,17 @@ npm run step4 -- sample-invoices/invoice_ar_clean.jpg
 npm run step4 -- sample-invoices/invoice_en_messy.jpg
 ```
 Output is saved to `invoice-vision-result.json`.
+
+## Step 5: HTTP API Server (`node:http`)
+
+Wraps both the AI Sales Chat Agent (with per-`sessionId` memory & guarded tools) and the Invoice Vision/Text Extractor (with Zod, math verification & retry) into a lightweight HTTP API on `http://localhost:3000`:
+
+- `GET /health` — Server status & endpoint list
+- `GET /api/orders` — List saved orders from `orders.json`
+- `POST /api/chat` — `{ "sessionId": "user1", "message": "..." }`
+- `POST /api/invoice` — `{ "text": "..." }` or `{ "filePath": "sample-invoices/invoice_ar_clean.jpg" }` or `{ "base64": "...", "mimeType": "image/jpeg" }`
+
+Run Step 5:
+```bash
+npm run step5
+```
