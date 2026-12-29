@@ -45,3 +45,20 @@ Run Step 3:
 npm run step3
 ```
 Output is saved to `invoice-result.json`.
+
+## Step 4: Invoice Vision (Real Image / PDF Extraction)
+
+Reads a real Arabic or English invoice image (`.png`, `.jpg`, `.jpeg`, `.webp`) or `.pdf` using Gemini Vision (`inlineData`), validates the extracted JSON with **Zod**, checks all math in TypeScript, and retries automatically on temporary `503`/`429` spikes.
+
+Sample test invoices are included in `sample-invoices/`:
+- `invoice_en_clean.jpg` — Clean English invoice (`READY_TO_SYNC`)
+- `invoice_ar_clean.jpg` — Clean Arabic invoice (`READY_TO_SYNC`)
+- `invoice_en_messy.jpg` — Tilted/shadowed phone photo with deliberate math errors (`NEEDS_REVIEW`)
+
+Run Step 4:
+```bash
+npm run step4 -- sample-invoices/invoice_en_clean.jpg
+npm run step4 -- sample-invoices/invoice_ar_clean.jpg
+npm run step4 -- sample-invoices/invoice_en_messy.jpg
+```
+Output is saved to `invoice-vision-result.json`.
