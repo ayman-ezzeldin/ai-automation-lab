@@ -31,8 +31,13 @@ function getProductPrice(productName: string) {
   return found ?? { error: 'Product not found / المنتج غير موجود' };
 }
 
-// دالة الإجراء: تسجّل طلب شراء حقيقي في ملف orders.json
-function createOrder(productName: string, customerName: string, phone: string) {
+// دالة الإجراء: تسجّل طلب شراء حقيقي في ملف orders.json (مع Guardrails في الكود!)
+function createOrder(
+  productName: string,
+  customerName: string,
+  phone: string,
+  userMessagesText: string
+) {
   const product = products.find((p) =>
     p.name.toLowerCase().includes(productName.toLowerCase())
   );
@@ -44,6 +49,36 @@ function createOrder(productName: string, customerName: string, phone: string) {
     return { success: false, error: `${product.name} is currently out of stock / المنتج غير متوفر حالياً` };
   }
 
+  const cleanName = customerName.trim();
+  const cleanPhone = phone.trim();
+  const normalizedUserText = userMessagesText.toLowerCase();
+
+  // Guardrail 1: نتأكد إن الاسم فعلاً مكتوب من العميل نفسه مش متخمّن من الـ AI!
+  const nameWords = cleanName.toLowerCase().split(/\s+/).filter((w) => w.length >= 2);
+  const nameProvidedByUser =
+    cleanName.length >= 2 &&
+    nameWords.length > 0 &&
+    nameWords.some((word) => normalizedUserText.includes(word));
+
+  if (!nameProvidedByUser) {
+    return {
+      success: false,
+      error:
+        'Missing real customerName: the customer did NOT mention their name yet. Do NOT invent a name. Ask the customer for their real name.',
+    };
+  }
+
+  // Guardrail 2: نتأكد إن رقم الموبايل فعلاً اتكتب من العميل
+  const phoneDigits = cleanPhone.replace(/\D/g, '');
+  const userDigits = userMessagesText.replace(/\D/g, '');
+  if (phoneDigits.length < 8 || !userDigits.includes(phoneDigits)) {
+    return {
+      success: false,
+      error:
+        'Missing real phone: the customer did NOT provide a valid phone number yet. Ask the customer for their phone number.',
+    };
+  }
+
   const existing: Order[] = existsSync(ORDERS_FILE)
     ? JSON.parse(readFileSync(ORDERS_FILE, 'utf8'))
     : [];
@@ -52,8 +87,8 @@ function createOrder(productName: string, customerName: string, phone: string) {
     id: `ORD-${Date.now().toString().slice(-5)}`,
     productName: product.name,
     price: product.price,
-    customerName: customerName.trim(),
-    phone: phone.trim(),
+    customerName: cleanName,
+    phone: cleanPhone,
     createdAt: new Date().toISOString(),
   };
 
@@ -83,7 +118,7 @@ const tools: FunctionDeclaration[] = [
   {
     name: 'createOrder',
     description:
-      'Creates and saves a customer order ONLY after you have the product name, customer name, and phone number. If any field is missing, ask the customer first.',
+      'Creates and saves a customer order ONLY after the customer explicitly provides productName, customerName, and phone. NEVER guess or invent a placeholder name (like Mohamed, Ahmed, John) or phone number. If any field is missing, ask the customer first.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -106,7 +141,11 @@ const tools: FunctionDeclaration[] = [
 ];
 
 // تنفيذ الأداة اللي طلبها Gemini
-function executeTool(name: string, args: Record<string, unknown> | undefined) {
+function executeTool(
+  name: string,
+  args: Record<string, unknown> | undefined,
+  userMessagesText: string
+) {
   if (name === 'getProductPrice') {
     return getProductPrice(String(args?.productName ?? ''));
   }
@@ -114,7 +153,8 @@ function executeTool(name: string, args: Record<string, unknown> | undefined) {
     return createOrder(
       String(args?.productName ?? ''),
       String(args?.customerName ?? ''),
-      String(args?.phone ?? '')
+      String(args?.phone ?? ''),
+      userMessagesText
     );
   }
   return { error: `Unknown tool: ${name}` };
@@ -124,7 +164,9 @@ const SYSTEM_INSTRUCTION = `
 You are a friendly sales assistant for an electronics store.
 - Reply in the same language the customer uses (Egyptian Arabic if they write Arabic/Franco, English if they write English).
 - NEVER invent prices or stock status. Always call getProductPrice first.
-- To place an order, you MUST collect: productName, customerName, and phone. Only call createOrder once you have all 3.
+- To place an order, the customer MUST explicitly give you all 3: productName, customerName, and phone.
+- NEVER guess, assume, or invent a customer name (e.g. Mohamed, Ahmed, John) or phone number if the customer didn't type it.
+- If they give only the phone number without their name, ask specifically for their name. If they give only their name, ask specifically for their phone number.
 - After createOrder succeeds, confirm the order ID, product, price, name, and phone.
 `.trim();
 
@@ -137,8 +179,9 @@ async function main() {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const model = 'gemini-3.5-flash-lite';
 
-  // 3) الذاكرة: هنا بنخزّن تاريخ المحادثة كله
+  // 3) الذاكرة: هنا بنخزّن تاريخ المحادثة كله + نص رسائل العميل للتحقق
   const history: Content[] = [];
+  const userMessages: string[] = [];
 
   writeFileSync(CHAT_LOG_FILE, `=== Step 2 Chat Log (${new Date().toISOString()}) ===\n\n`, 'utf8');
 
@@ -156,6 +199,7 @@ async function main() {
 
     // نضيف رسالة المستخدم للذاكرة وملف اللوج
     history.push({ role: 'user', parts: [{ text: userMessage }] });
+    userMessages.push(userMessage);
     appendFileSync(CHAT_LOG_FILE, `You: ${userMessage}\n`, 'utf8');
 
     // 4) Loop للتعامل مع الأدوات (ممكن يطلب أداة أو أكتر قبل ما يرد!)
@@ -185,8 +229,9 @@ async function main() {
       }
 
       // فيه أداة/أدوات مطلوبة -> ننفذها ونرجّع النتيجة للذاكرة
+      const userMessagesText = userMessages.join(' ');
       const responseParts = calls.map((call) => {
-        const result = executeTool(call.name ?? '', call.args);
+        const result = executeTool(call.name ?? '', call.args, userMessagesText);
         console.log(`  [tool] ${call.name}(${JSON.stringify(call.args)}) -> ${JSON.stringify(result)}`);
         appendFileSync(
           CHAT_LOG_FILE,
