@@ -35,3 +35,13 @@ Run Step 2:
 npm run step2
 ```
 Type `exit` to quit.
+
+## Step 3: Structured Output + Zod + Math Verification (Invoice Extractor)
+
+Extracts strict JSON from messy Arabic/English invoice text using Gemini `responseSchema`, validates types with **Zod**, and verifies all line totals, subtotal, and VAT math in TypeScript before marking the invoice `READY_TO_SYNC` or `NEEDS_REVIEW`.
+
+Run Step 3:
+```bash
+npm run step3
+```
+Output is saved to `invoice-result.json`.

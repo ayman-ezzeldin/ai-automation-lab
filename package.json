@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "step1": "tsx index.ts",
-    "step2": "tsx step2-chat.ts"
+    "step2": "tsx step2-chat.ts",
+    "step3": "tsx step3-invoice.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
-    "dotenv": "^16.4.7"
+    "dotenv": "^16.4.7",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

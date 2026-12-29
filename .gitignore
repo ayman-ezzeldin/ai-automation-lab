@@ -4,3 +4,4 @@ dist/
 output.txt
 orders.json
 chat-log.txt
+invoice-result.json
