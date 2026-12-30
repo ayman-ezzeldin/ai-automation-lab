@@ -102,3 +102,16 @@ Run the standalone RAG demo:
 npm run step7
 npm run step7 -- "الشحن للمنصورة بكام؟"
 ```
+
+## Step 8: Local `n8n` Webhook Automation
+
+Connects `createOrder` in `step5-server.ts` to a self-hosted **`n8n`** workflow via a fire-and-forget `POST` webhook (`N8N_ORDER_WEBHOOK_URL`):
+
+1. Start local `n8n`:
+   ```bash
+   docker compose up -d
+   ```
+   Open **`http://localhost:5678`**.
+2. Import **`n8n/new-order-workflow.json`** via `Import JSON`.
+3. Set `N8N_ORDER_WEBHOOK_URL` in `.env` (use `/webhook-test/new-order` while testing, or `/webhook/new-order` once published).
+4. Place an order in **`http://localhost:3000`** and watch `n8n` receive and format the Arabic order notification!

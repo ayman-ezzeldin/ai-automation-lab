@@ -1,0 +1,94 @@
+{
+  "name": "AI Lab - New Order Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-order",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "a1b2c3d4-1111-4444-8888-000000000001",
+      "name": "New Order Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "ai-lab-new-order"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-order-id",
+              "name": "orderId",
+              "value": "={{ $json.body.id }}",
+              "type": "string"
+            },
+            {
+              "id": "field-product",
+              "name": "productName",
+              "value": "={{ $json.body.productName }}",
+              "type": "string"
+            },
+            {
+              "id": "field-price",
+              "name": "price",
+              "value": "={{ $json.body.price }}",
+              "type": "number"
+            },
+            {
+              "id": "field-customer",
+              "name": "customerName",
+              "value": "={{ $json.body.customerName }}",
+              "type": "string"
+            },
+            {
+              "id": "field-phone",
+              "name": "phone",
+              "value": "={{ $json.body.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "field-message",
+              "name": "notificationText",
+              "value": "=طلب جديد من الشات الذكي!\nرقم الطلب: {{ $json.body.id }}\nالمنتج: {{ $json.body.productName }}\nالسعر: {{ $json.body.price }} EGP\nالعميل: {{ $json.body.customerName }}\nالموبايل: {{ $json.body.phone }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-2222-4444-8888-000000000002",
+      "name": "Format Order Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        520,
+        300
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Order Webhook": {
+      "main": [
+        [
+          {
+            "node": "Format Order Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {}
+}

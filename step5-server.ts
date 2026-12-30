@@ -223,7 +223,29 @@ function createOrder(
   };
   existing.push(newOrder);
   writeFileSync(ORDERS_FILE, JSON.stringify(existing, null, 2), 'utf8');
+
+  // إرسال الأوردر تلقائياً إلى n8n لو N8N_ORDER_WEBHOOK_URL متعرّف في .env
+  notifyN8nNewOrder(newOrder);
+
   return { success: true, order: newOrder };
+}
+
+// Fire-and-forget Webhook لـ n8n (عشان لو n8n مقفولة، الشات ميعطلش!)
+function notifyN8nNewOrder(order: Order) {
+  const webhookUrl = process.env.N8N_ORDER_WEBHOOK_URL?.trim();
+  if (!webhookUrl) return;
+
+  fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'order.created', ...order }),
+  })
+    .then((res) => {
+      console.log(`[n8n] Sent order ${order.id} -> HTTP ${res.status}`);
+    })
+    .catch((err: unknown) => {
+      console.error(`[n8n] Failed to notify webhook for ${order.id}:`, err instanceof Error ? err.message : err);
+    });
 }
 
 const chatTools: FunctionDeclaration[] = [
