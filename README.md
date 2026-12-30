@@ -115,3 +115,5 @@ Connects `createOrder` in `step5-server.ts` to a self-hosted **`n8n`** workflow 
 2. Import **`n8n/new-order-workflow.json`** via `Import JSON`.
 3. Set `N8N_ORDER_WEBHOOK_URL` in `.env` (use `/webhook-test/new-order` while testing, or `/webhook/new-order` once published).
 4. Place an order in **`http://localhost:3000`** and watch `n8n` receive and format the Arabic order notification!
+5. *(Optional)* Attach a **Telegram (`Send a text message`)** node after `Format Order Message` using `{{ $json.notificationText }}` (with `Append n8n Attribution` disabled) to receive instant real-time order alerts on your phone.
+6. Publish/Activate the workflow in `n8n` and switch `.env` to `/webhook/new-order` so alerts fire automatically without manual test runs.
