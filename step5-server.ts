@@ -12,8 +12,10 @@ if (!process.env.GEMINI_API_KEY) {
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const MODEL = 'gemini-3.5-flash-lite';
+const EMBED_MODEL = 'gemini-embedding-2';
 const PORT = Number(process.env.PORT ?? 3000);
 const ORDERS_FILE = 'orders.json';
+const POLICIES_FILE = 'store-policies.md';
 
 // =========================================================================
 // Helper: Retry بسيط لو سيرفر Gemini المجاني رجّع 503 أو 429
@@ -76,6 +78,81 @@ function readOrders(): Order[] {
 
 function listProducts() {
   return { products };
+}
+
+// =========================================================================
+// 1b) RAG خفيف لسياسات المتجر (store-policies.md + gemini-embedding-2)
+// =========================================================================
+type PolicyChunk = {
+  title: string;
+  text: string;
+  vector: number[];
+};
+
+let cachedPolicyChunks: PolicyChunk[] | null = null;
+
+function chunkMarkdown(content: string): string[] {
+  return content
+    .split(/^## /m)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => `## ${part}`);
+}
+
+function cosineSimilarity(a: number[], b: number[]): number {
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  if (normA === 0 || normB === 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+async function embedText(text: string): Promise<number[]> {
+  const res = await ai.models.embedContent({ model: EMBED_MODEL, contents: text });
+  const values = res.embeddings?.[0]?.values;
+  if (!values || values.length === 0) {
+    throw new Error('Empty embedding returned from Gemini');
+  }
+  return values;
+}
+
+async function loadPolicyChunks(): Promise<PolicyChunk[]> {
+  if (cachedPolicyChunks) return cachedPolicyChunks;
+  if (!existsSync(POLICIES_FILE)) return [];
+  const chunks = chunkMarkdown(readFileSync(POLICIES_FILE, 'utf8'));
+  cachedPolicyChunks = await Promise.all(
+    chunks.map(async (text) => ({
+      title: text.split('\n')[0].replace('## ', '').trim(),
+      text,
+      vector: await embedText(text),
+    }))
+  );
+  console.log(`[RAG] Embedded and cached ${cachedPolicyChunks.length} policy chunks.`);
+  return cachedPolicyChunks;
+}
+
+async function searchPolicies(query: string) {
+  const chunks = await loadPolicyChunks();
+  if (chunks.length === 0) {
+    return { error: 'No store policies file found' };
+  }
+  const qVec = await embedText(query);
+  const ranked = chunks
+    .map((c) => ({
+      title: c.title,
+      score: Number(cosineSimilarity(qVec, c.vector).toFixed(4)),
+      content: c.text,
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  return {
+    topMatches: ranked.slice(0, 2),
+  };
 }
 
 function getProductPrice(productName: string) {
@@ -172,6 +249,21 @@ const chatTools: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'searchPolicies',
+    description:
+      'Searches store policies (shipping, delivery fees/time, returns, refunds, warranty, payment methods, installments, working hours, branch address) using semantic RAG. Always call this before answering any policy question.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: {
+          type: Type.STRING,
+          description: 'The customer policy question in Arabic or English',
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'createOrder',
     description:
       'Creates a customer order ONLY after the customer explicitly provides productName, customerName, and phone. NEVER invent a placeholder name or phone.',
@@ -193,6 +285,7 @@ You are a friendly sales assistant for an electronics store.
 - Format replies in clean plain text (do NOT use **markdown** asterisks).
 - Whenever the customer asks what products/brands/categories you have, call listProducts first.
 - Whenever the customer asks about a specific product or brand (like Samsung, iPhone, laptop), call getProductPrice first.
+- Whenever the customer asks about shipping, returns, refunds, warranty, payment, installments, working hours, or store address, call searchPolicies first and answer ONLY from its returned policy text.
 - Before claiming we do NOT sell a category (like mobiles), check the actual catalog: if "iphone 16" has category "mobile phone", then we DO sell mobiles (specifically iPhone 16 only!).
 - NEVER invent prices, stock status, or models we do not sell (e.g. do NOT ask for "Galaxy S24" or "A55" if Samsung is not in our catalog).
 - If a requested brand/product is not in the catalog, clearly say we don't carry it and list the real available alternatives (noting if any item is out of stock).
@@ -226,26 +319,30 @@ async function handleChat(sessionId: string, message: string) {
       return { sessionId, reply: response.text ?? '', toolCalls };
     }
 
-    const responseParts = calls.map((call) => {
-      const name = call.name ?? '';
-      const args = (call.args ?? {}) as Record<string, unknown>;
-      const result =
-        name === 'listProducts'
-          ? listProducts()
-          : name === 'getProductPrice'
-            ? getProductPrice(String(args.productName ?? ''))
-            : name === 'createOrder'
-              ? createOrder(
-                  String(args.productName ?? ''),
-                  String(args.customerName ?? ''),
-                  String(args.phone ?? ''),
-                  userMessagesText
-                )
-              : { error: `Unknown tool: ${name}` };
+    const responseParts = await Promise.all(
+      calls.map(async (call) => {
+        const name = call.name ?? '';
+        const args = (call.args ?? {}) as Record<string, unknown>;
+        const result =
+          name === 'listProducts'
+            ? listProducts()
+            : name === 'getProductPrice'
+              ? getProductPrice(String(args.productName ?? ''))
+              : name === 'searchPolicies'
+                ? await searchPolicies(String(args.query ?? ''))
+                : name === 'createOrder'
+                  ? createOrder(
+                      String(args.productName ?? ''),
+                      String(args.customerName ?? ''),
+                      String(args.phone ?? ''),
+                      userMessagesText
+                    )
+                  : { error: `Unknown tool: ${name}` };
 
-      toolCalls.push({ name, args, result });
-      return { functionResponse: { name, response: { result } } };
-    });
+        toolCalls.push({ name, args, result });
+        return { functionResponse: { name, response: { result } } };
+      })
+    );
 
     session.history.push({ role: 'user', parts: responseParts });
   }

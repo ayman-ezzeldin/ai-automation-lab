@@ -86,6 +86,19 @@ Served directly from `step5-server.ts` at **`http://localhost:3000`** (`public/i
 
 Run Step 6:
 ```bash
-npm run step5
+npm run step6
 ```
-Then open **`http://localhost:3000`**.
+(Same server as `npm run step5`.) Then open **`http://localhost:3000`**.
+
+## Step 7: Semantic RAG (Store Policies with `gemini-embedding-2`)
+
+Adds Retrieval-Augmented Generation (RAG) over `store-policies.md`:
+
+- **Standalone demo (`step7-rag.ts`)**: Splits markdown policies into chunks, embeds them with `gemini-embedding-2`, computes cosine similarity scores, and sends only the top matching policy chunk to `gemini-3.5-flash-lite`.
+- **Integrated into the Web Dashboard (`step5-server.ts`)**: Adds a `searchPolicies(query)` tool with in-memory vector caching so the live chat answers product, order, and policy questions together.
+
+Run the standalone RAG demo:
+```bash
+npm run step7
+npm run step7 -- "الشحن للمنصورة بكام؟"
+```
