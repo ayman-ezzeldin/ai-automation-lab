@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Automation Lab — Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #182133;
+      --border: #263147;
+      --text: #e6ecf5;
+      --muted: #93a1b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    header h1 { font-size: 18px; font-weight: 600; }
+    header .sub { color: var(--muted); font-size: 12px; }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn {
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    main {
+      flex: 1;
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* Chat layout */
+    .chat-grid {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 16px;
+      height: calc(100vh - 130px);
+      min-height: 520px;
+    }
+    @media (max-width: 900px) {
+      .chat-grid { grid-template-columns: 1fr; height: auto; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .messages {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      line-height: 1.6;
+      font-size: 14px;
+      white-space: pre-wrap;
+    }
+    .msg.user {
+      align-self: flex-start;
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.ai {
+      align-self: flex-end;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+    .tool-badge {
+      display: inline-block;
+      margin-top: 6px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #93c5fd;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      direction: ltr;
+      text-align: left;
+      font-family: Consolas, monospace;
+      word-break: break-word;
+    }
+    .chat-input {
+      border-top: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      gap: 8px;
+    }
+    input[type="text"], input[type="number"] {
+      flex: 1;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    button.secondary:hover { border-color: var(--accent); }
+    .orders-list {
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+    .order-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+
+    /* Invoice layout */
+    .invoice-toolbar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .sample-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .split-grid { grid-template-columns: 1fr; }
+    }
+    .preview-box {
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 460px;
+      background: #0d1320;
+    }
+    .preview-box img {
+      max-width: 100%;
+      max-height: 560px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .result-box { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      direction: ltr;
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.15); color: var(--ok); border: 1px solid var(--ok); }
+    .badge.warn { background: rgba(239, 68, 68, 0.15); color: var(--err); border: 1px solid var(--err); }
+    .issues-box {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      direction: ltr;
+      text-align: left;
+    }
+    .issues-box li { margin-left: 18px; margin-top: 4px; color: #fca5a5; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px;
+      text-align: right;
+    }
+    th { background: var(--panel-2); color: var(--muted); }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      font-size: 13px;
+    }
+    .kv {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 8px;
+    }
+    .kv span { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    .totals {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    /* Typing indicator */
+    .typing {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .typing-dots {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .typing-dots span {
+      width: 6px;
+      height: 6px;
+      background: var(--muted);
+      border-radius: 50%;
+      animation: typingBounce 1.2s infinite ease-in-out;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes typingBounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-4px); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AI Automation Lab</h1>
+      <div class="sub">Sales Agent (Tool Calling + Guardrails) &amp; Invoice Vision (Zod + Math Check)</div>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('chat', this)">💬 Sales Chat</button>
+      <button class="tab-btn" onclick="switchTab('invoice', this)">🧾 Invoice Vision</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1: SALES CHAT -->
+    <section id="tab-chat" class="panel active">
+      <div class="chat-grid">
+        <div class="card">
+          <div class="card-header">
+            <span>شات المبيعات الذكي (عربي / إنجليزي)</span>
+            <button class="secondary" onclick="resetSession()">محادثة جديدة</button>
+          </div>
+          <div class="messages" id="messages">
+            <div class="msg ai">أهلاً بيك! اسألني عن أي منتج (laptop, iphone 16, headphones) أو اطلب حجزه باسمك ورقمك.</div>
+          </div>
+          <form class="chat-input" onsubmit="sendChat(event)">
+            <input type="text" id="chatInput" placeholder="اكتب رسالتك بالعربي أو الإنجليزي..." autocomplete="off" />
+            <button class="primary" type="submit" id="sendBtn">إرسال</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>الطلبات المحفوظة (orders.json)</span>
+            <button class="secondary" onclick="loadOrders()">تحديث</button>
+          </div>
+          <div class="orders-list" id="ordersList">
+            <div class="muted">جاري التحميل...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: INVOICE VISION -->
+    <section id="tab-invoice" class="panel">
+      <div class="invoice-toolbar">
+        <div class="sample-btns">
+          <span class="muted">تجربة سريعة:</span>
+          <button class="secondary" onclick="runSample('invoice_en_clean.jpg')">EN Clean</button>
+          <button class="secondary" onclick="runSample('invoice_ar_clean.jpg')">AR Clean</button>
+          <button class="secondary" onclick="runSample('invoice_en_messy.jpg')">EN Messy (خطأ حسابي)</button>
+        </div>
+        <div>
+          <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,application/pdf" style="display:none" onchange="uploadInvoice(event)" />
+          <button class="primary" onclick="document.getElementById('fileInput').click()">رفع صورة / PDF فاتورة</button>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <div class="card">
+          <div class="card-header"><span>معاينة الفاتورة</span></div>
+          <div class="preview-box" id="invoicePreview">
+            <div class="muted">اختر فاتورة تجريبية من فوق أو ارفع صورتك الخاصة.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>البيانات المستخرجة + المراجعة الحسابية</span>
+            <span id="invoiceStatus"></span>
+          </div>
+          <div class="result-box" id="invoiceResult">
+            <div class="muted">هتظهر هنا البيانات المستخرجة وحالة الحساب (`READY_TO_SYNC` أو `NEEDS_REVIEW`).</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let sessionId = 'web-' + Date.now();
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+      if (name === 'chat') loadOrders();
+    }
+
+    function resetSession() {
+      sessionId = 'web-' + Date.now();
+      document.getElementById('messages').innerHTML =
+        '<div class="msg ai">بدأنا محادثة جديدة! أقدر أساعدك بإيه؟</div>';
+    }
+
+    function appendMessage(role, text, toolCalls) {
+      const box = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.textContent = text;
+      if (toolCalls && toolCalls.length > 0) {
+        toolCalls.forEach(tc => {
+          const badge = document.createElement('div');
+          badge.className = 'tool-badge';
+          badge.textContent = `[tool] ${tc.name}(${JSON.stringify(tc.args)}) -> ${JSON.stringify(tc.result)}`;
+          div.appendChild(badge);
+        });
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function showTyping() {
+      const box = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'msg ai';
+      div.id = 'typingIndicator';
+      div.innerHTML = '<div class="typing"><span>جاري الكتابة</span><div class="typing-dots"><span></span><span></span><span></span></div></div>';
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function hideTyping() {
+      const el = document.getElementById('typingIndicator');
+      if (el) el.remove();
+    }
+
+    async function sendChat(e) {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const btn = document.getElementById('sendBtn');
+      const message = input.value.trim();
+      if (!message) return;
+
+      appendMessage('user', message);
+      input.value = '';
+      btn.disabled = true;
+      showTyping();
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, message }),
+        });
+        const data = await res.json();
+        hideTyping();
+        if (!res.ok) throw new Error(data.error || 'Request failed');
+        appendMessage('ai', data.reply, data.toolCalls);
+        loadOrders();
+      } catch (err) {
+        hideTyping();
+        appendMessage('ai', 'خطأ: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        input.focus();
+      }
+    }
+
+    async function loadOrders() {
+      const list = document.getElementById('ordersList');
+      try {
+        const res = await fetch('/api/orders');
+        const data = await res.json();
+        if (!data.orders || data.orders.length === 0) {
+          list.innerHTML = '<div class="muted">لا توجد طلبات مسجلة بعد.</div>';
+          return;
+        }
+        list.innerHTML = data.orders.slice().reverse().map(o => `
+          <div class="order-item">
+            <strong>${o.id}</strong> — ${o.productName} (${o.price} EGP)<br/>
+            العميل: ${o.customerName}<br/>
+            الموبايل: <span dir="ltr">${o.phone}</span>
+          </div>
+        `).join('');
+      } catch (err) {
+        list.innerHTML = '<div class="muted">تعذّر تحميل الطلبات.</div>';
+      }
+    }
+
+    function renderInvoiceResult(data) {
+      const statusEl = document.getElementById('invoiceStatus');
+      const resultEl = document.getElementById('invoiceResult');
+
+      const isOk = data.status === 'READY_TO_SYNC';
+      statusEl.innerHTML = `<span class="badge ${isOk ? 'ok' : 'warn'}">${data.status}</span>`;
+
+      let html = '';
+      if (data.issues && data.issues.length > 0) {
+        html += `<div class="issues-box"><strong>⚠️ Math / Validation Issues:</strong><ul>${
+          data.issues.map(i => `<li>${i}</li>`).join('')
+        }</ul></div>`;
+      }
+
+      if (data.invoice) {
+        const inv = data.invoice;
+        html += `
+          <div class="kv-grid">
+            <div class="kv"><span>المورد (Vendor)</span>${inv.vendorName}</div>
+            <div class="kv"><span>الرقم الضريبي (Tax ID)</span>${inv.vendorTaxId ?? '—'}</div>
+            <div class="kv"><span>رقم الفاتورة</span><span dir="ltr">${inv.invoiceNumber}</span></div>
+            <div class="kv"><span>التاريخ / العملة</span><span dir="ltr">${inv.invoiceDate} (${inv.currency})</span></div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr>
+            </thead>
+            <tbody>
+              ${inv.items.map(item => `
+                <tr>
+                  <td>${item.description}</td>
+                  <td>${item.quantity}</td>
+                  <td>${item.unitPrice}</td>
+                  <td>${item.lineTotal}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          <div class="totals">
+            <span>Subtotal: ${inv.subtotal}</span>
+            <span>VAT: ${inv.vatAmount}</span>
+            <span>Total: ${inv.grandTotal} ${inv.currency}</span>
+          </div>
+        `;
+      }
+      resultEl.innerHTML = html;
+    }
+
+    async function runSample(fileName) {
+      const preview = document.getElementById('invoicePreview');
+      const resultEl = document.getElementById('invoiceResult');
+      const statusEl = document.getElementById('invoiceStatus');
+
+      preview.innerHTML = `<img src="/sample-invoices/${fileName}" alt="${fileName}" />`;
+      statusEl.innerHTML = '';
+      resultEl.innerHTML = '<div class="muted">جاري قراءة الفاتورة وتحليلها بـ Gemini Vision...</div>';
+
+      try {
+        const res = await fetch('/api/invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filePath: 'sample-invoices/' + fileName }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed');
+        renderInvoiceResult(data);
+      } catch (err) {
+        resultEl.innerHTML = `<div class="issues-box">Error: ${err.message}</div>`;
+      }
+    }
+
+    async function uploadInvoice(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const preview = document.getElementById('invoicePreview');
+      const resultEl = document.getElementById('invoiceResult');
+      const statusEl = document.getElementById('invoiceStatus');
+
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = String(reader.result);
+        const base64 = dataUrl.split(',')[1];
+        if (file.type.startsWith('image/')) {
+          preview.innerHTML = `<img src="${dataUrl}" alt="${file.name}" />`;
+        } else {
+          preview.innerHTML = `<div class="muted">📄 ${file.name} (${file.type})</div>`;
+        }
+
+        statusEl.innerHTML = '';
+        resultEl.innerHTML = '<div class="muted">جاري قراءة الفاتورة وتحليلها بـ Gemini Vision...</div>';
+
+        try {
+          const res = await fetch('/api/invoice', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ base64, mimeType: file.type }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Failed');
+          renderInvoiceResult(data);
+        } catch (err) {
+          resultEl.innerHTML = `<div class="issues-box">Error: ${err.message}</div>`;
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    loadOrders();
+  </script>
+</body>
+</html>

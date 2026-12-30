@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { extname, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { GoogleGenAI, Type, type Content, type FunctionDeclaration } from '@google/genai';
 import { z } from 'zod';
 
@@ -39,9 +39,9 @@ async function generateWithRetry(params: Parameters<typeof ai.models.generateCon
 // 1) بيانات وذاكرة الشات (لكل عميل sessionId منفصل زي رقم الواتساب!)
 // =========================================================================
 const products = [
-  { name: 'laptop', price: 35000, inStock: true },
-  { name: 'iphone 16', price: 45000, inStock: true },
-  { name: 'headphones', price: 2500, inStock: false },
+  { name: 'laptop', category: 'laptop', price: 35000, inStock: true },
+  { name: 'iphone 16', category: 'mobile phone', price: 45000, inStock: true },
+  { name: 'headphones', category: 'headphones audio', price: 2500, inStock: false },
 ];
 
 type Order = {
@@ -74,11 +74,25 @@ function readOrders(): Order[] {
   return JSON.parse(readFileSync(ORDERS_FILE, 'utf8'));
 }
 
+function listProducts() {
+  return { products };
+}
+
 function getProductPrice(productName: string) {
-  const found = products.find((p) =>
-    p.name.toLowerCase().includes(productName.toLowerCase())
+  const query = productName.trim().toLowerCase();
+  const matches = products.filter(
+    (p) =>
+      p.name.toLowerCase().includes(query) ||
+      p.category.toLowerCase().includes(query)
   );
-  return found ?? { error: 'Product not found' };
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) return { matches };
+
+  // نرجّع الكتالوج الفعلي عشان الـ AI يعرف إن الماركة دي مش عندنا أصلاً ويقترح البدائل الحقيقية!
+  return {
+    error: 'Product not found in our store catalog',
+    availableProducts: products,
+  };
 }
 
 function createOrder(
@@ -137,12 +151,22 @@ function createOrder(
 
 const chatTools: FunctionDeclaration[] = [
   {
+    name: 'listProducts',
+    description:
+      'Returns ALL products, categories, prices, and stock status currently in the store catalog. Call this when the customer asks what products/categories/brands are available.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {},
+    },
+  },
+  {
     name: 'getProductPrice',
-    description: 'Checks the price and stock availability of a product. Always call this before mentioning any price.',
+    description:
+      'Checks the price and stock availability of a specific product or brand. Always call this or listProducts before mentioning any product, price, or availability.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        productName: { type: Type.STRING, description: 'Product name in English, e.g. laptop, iphone 16, headphones' },
+        productName: { type: Type.STRING, description: 'Product name, brand, or category in English, e.g. laptop, iphone 16, samsung, mobile' },
       },
       required: ['productName'],
     },
@@ -166,7 +190,12 @@ const chatTools: FunctionDeclaration[] = [
 const CHAT_SYSTEM_INSTRUCTION = `
 You are a friendly sales assistant for an electronics store.
 - Reply in the same language the customer uses (Egyptian Arabic if Arabic/Franco, English if English).
-- NEVER invent prices or stock status. Always call getProductPrice first.
+- Format replies in clean plain text (do NOT use **markdown** asterisks).
+- Whenever the customer asks what products/brands/categories you have, call listProducts first.
+- Whenever the customer asks about a specific product or brand (like Samsung, iPhone, laptop), call getProductPrice first.
+- Before claiming we do NOT sell a category (like mobiles), check the actual catalog: if "iphone 16" has category "mobile phone", then we DO sell mobiles (specifically iPhone 16 only!).
+- NEVER invent prices, stock status, or models we do not sell (e.g. do NOT ask for "Galaxy S24" or "A55" if Samsung is not in our catalog).
+- If a requested brand/product is not in the catalog, clearly say we don't carry it and list the real available alternatives (noting if any item is out of stock).
 - NEVER guess a customer name or phone number. Ask for the missing field.
 - After createOrder succeeds, confirm order ID, product, price, name, and phone.
 `.trim();
@@ -201,16 +230,18 @@ async function handleChat(sessionId: string, message: string) {
       const name = call.name ?? '';
       const args = (call.args ?? {}) as Record<string, unknown>;
       const result =
-        name === 'getProductPrice'
-          ? getProductPrice(String(args.productName ?? ''))
-          : name === 'createOrder'
-            ? createOrder(
-                String(args.productName ?? ''),
-                String(args.customerName ?? ''),
-                String(args.phone ?? ''),
-                userMessagesText
-              )
-            : { error: `Unknown tool: ${name}` };
+        name === 'listProducts'
+          ? listProducts()
+          : name === 'getProductPrice'
+            ? getProductPrice(String(args.productName ?? ''))
+            : name === 'createOrder'
+              ? createOrder(
+                  String(args.productName ?? ''),
+                  String(args.customerName ?? ''),
+                  String(args.phone ?? ''),
+                  userMessagesText
+                )
+              : { error: `Unknown tool: ${name}` };
 
       toolCalls.push({ name, args, result });
       return { functionResponse: { name, response: { result } } };
@@ -392,6 +423,29 @@ const server = createServer(async (req, res) => {
   }
 
   try {
+    // واجهة الويب (Step 6): Chat + Invoice Split-Screen Reviewer
+    if (method === 'GET' && (url === '/' || url === '/index.html')) {
+      const htmlPath = resolve('public', 'index.html');
+      if (!existsSync(htmlPath)) return sendJson(res, 404, { error: 'public/index.html not found' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(readFileSync(htmlPath));
+      return;
+    }
+
+    // تقديم صور الفواتير التجريبية للعرض داخل الواجهة
+    if (method === 'GET' && url.startsWith('/sample-invoices/')) {
+      const fileName = url.replace('/sample-invoices/', '');
+      if (fileName.includes('..') || fileName.includes('/') || fileName.includes('\\')) {
+        return sendJson(res, 400, { error: 'Invalid file name' });
+      }
+      const imgPath = join(resolve('sample-invoices'), fileName);
+      if (!existsSync(imgPath)) return sendJson(res, 404, { error: 'Sample invoice not found' });
+      const mime = MIME_TYPES[extname(imgPath).toLowerCase()] ?? 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': mime });
+      res.end(readFileSync(imgPath));
+      return;
+    }
+
     if (method === 'GET' && url === '/health') {
       return sendJson(res, 200, {
         status: 'ok',

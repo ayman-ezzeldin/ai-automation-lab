@@ -76,3 +76,16 @@ Run Step 5:
 ```bash
 npm run step5
 ```
+
+## Step 6: Web Dashboard (Live Sales Chat & Split-Screen Invoice Reviewer)
+
+Served directly from `step5-server.ts` at **`http://localhost:3000`** (`public/index.html`):
+
+- **Sales Chat Tab**: RTL Arabic/English chat UI with animated typing indicator, live tool-call badges (`listProducts`, `getProductPrice`, `createOrder`), catalog-aware fallback replies, and a live orders sidebar.
+- **Invoice Vision Tab**: Split-screen viewer to test the 3 sample invoices in one click or upload any image/PDF invoice, showing extracted line items, totals, and `READY_TO_SYNC` / `NEEDS_REVIEW` math alerts.
+
+Run Step 6:
+```bash
+npm run step5
+```
+Then open **`http://localhost:3000`**.
