@@ -388,6 +388,7 @@
 
   <script>
     let sessionId = 'web-' + Date.now();
+    let lastInvoiceData = null;
 
     function switchTab(name, btn) {
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -503,6 +504,7 @@
       }
 
       if (data.invoice) {
+        lastInvoiceData = data.invoice;
         const inv = data.invoice;
         html += `
           <div class="kv-grid">
@@ -531,9 +533,31 @@
             <span>VAT: ${inv.vatAmount}</span>
             <span>Total: ${inv.grandTotal} ${inv.currency}</span>
           </div>
+          ${isOk ? `<button class="primary" id="syncOdooBtn" onclick="syncInvoiceToOdoo()">📤 إرسال كـ Draft Bill إلى Odoo 20</button><div id="odooSyncResult" class="muted"></div>` : ''}
         `;
       }
       resultEl.innerHTML = html;
+    }
+
+    async function syncInvoiceToOdoo() {
+      if (!lastInvoiceData) return;
+      const btn = document.getElementById('syncOdooBtn');
+      const out = document.getElementById('odooSyncResult');
+      btn.disabled = true;
+      out.textContent = 'جاري الإرسال إلى Odoo 20...';
+      try {
+        const res = await fetch('/api/odoo/sync-invoice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ invoice: lastInvoiceData }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Sync failed');
+        out.innerHTML = `<span style="color:var(--ok)">✅ تم إنشاء Draft Vendor Bill رقم #${data.billId} في Odoo 20 (Partner #${data.partnerId})</span>`;
+      } catch (err) {
+        out.innerHTML = `<span style="color:var(--err)">❌ ${err.message}</span>`;
+        btn.disabled = false;
+      }
     }
 
     async function runSample(fileName) {

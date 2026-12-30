@@ -134,3 +134,16 @@ npm run step9:seed
 npm run step9
 ```
 Then open **`http://localhost:3000`** (same Web Dashboard — now backed by PostgreSQL + `pgvector`!).
+
+## Step 10: Odoo 20 ERP Integration (`External JSON-2 API`)
+
+Connects the AI platform directly to a self-hosted **`Odoo 20`** (`odoo:20.0`) instance via the new **`POST /json/2/<model>/<method>`** API with Bearer API Key authentication:
+
+- **Products (`product.template`)**: `npm run step10:test` reads live saleable products & prices from Odoo 20.
+- **CRM Leads (`crm.lead`)**: Orders placed in the AI Sales Chat automatically create a Lead/Opportunity in Odoo 20 CRM.
+- **Draft Vendor Bills (`account.move`)**: `POST /api/odoo/sync-invoice` (and the **`إرسال كـ Draft Bill إلى Odoo 20`** button in **Invoice Vision**) finds/creates the vendor in `res.partner` and inserts a Draft Vendor Bill with all line items.
+
+Setup:
+1. `docker compose up -d odoo` and create database `odoo_lab` at **`http://localhost:8069`**.
+2. Install **CRM**, **Sales**, and **Invoicing**, then generate an API key under `Account Security`.
+3. Add `ODOO_URL`, `ODOO_DB`, and `ODOO_API_KEY` to `.env`, then run `npm run step10:test`.

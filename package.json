@@ -12,7 +12,8 @@
     "step6": "tsx step5-server.ts",
     "step7": "tsx step7-rag.ts",
     "step9:seed": "tsx step9-db.ts",
-    "step9": "tsx step9-server.ts"
+    "step9": "tsx step9-server.ts",
+    "step10:test": "tsx step10-odoo.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

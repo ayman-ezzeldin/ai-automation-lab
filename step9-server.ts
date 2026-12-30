@@ -13,6 +13,12 @@ import {
   type DbOrder,
   type DbProduct,
 } from './step9-db.js';
+import {
+  isOdooConfigured,
+  odooCreateCrmLead,
+  odooCreateDraftVendorBill,
+  odooSearchProducts,
+} from './step10-odoo.js';
 
 if (!process.env.GEMINI_API_KEY) {
   console.error('Missing GEMINI_API_KEY in .env!');
@@ -68,12 +74,45 @@ function mapOrder(row: DbOrder) {
 }
 
 async function listProducts() {
+  if (isOdooConfigured()) {
+    try {
+      const odooProducts = await odooSearchProducts(50);
+      return {
+        source: 'odoo20',
+        products: odooProducts.map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: 'odoo-catalog',
+          price: p.list_price,
+          inStock: true,
+        })),
+      };
+    } catch (err) {
+      console.error('[Odoo 20] Fallback to PostgreSQL for listProducts:', err instanceof Error ? err.message : err);
+    }
+  }
   const res = await pool.query<DbProduct>('SELECT id, name, category, price, in_stock FROM products ORDER BY id;');
-  return { products: res.rows.map(mapProduct) };
+  return { source: 'postgresql', products: res.rows.map(mapProduct) };
 }
 
 async function getProductPrice(productName: string) {
   const query = productName.trim().toLowerCase();
+
+  if (isOdooConfigured()) {
+    try {
+      const allOdoo = await listProducts();
+      const matches = allOdoo.products.filter((p) => p.name.toLowerCase().includes(query));
+      if (matches.length === 1) return matches[0];
+      if (matches.length > 1) return { source: 'odoo20', matches };
+      return {
+        error: 'Product not found in Odoo 20 catalog',
+        availableProducts: allOdoo.products.slice(0, 15),
+      };
+    } catch (err) {
+      console.error('[Odoo 20] Fallback to PostgreSQL for getProductPrice:', err instanceof Error ? err.message : err);
+    }
+  }
+
   const res = await pool.query<DbProduct>(
     `SELECT id, name, category, price, in_stock
      FROM products
@@ -142,17 +181,35 @@ async function createOrder(
   userMessagesText: string
 ) {
   const query = productName.trim().toLowerCase();
-  const prodRes = await pool.query<DbProduct>(
-    `SELECT id, name, category, price, in_stock
-     FROM products
-     WHERE LOWER(name) LIKE $1 OR LOWER(category) LIKE $1
-     ORDER BY id
-     LIMIT 1;`,
-    [`%${query}%`]
-  );
-  const product = prodRes.rows[0];
-  if (!product) return { success: false, error: 'Product not found' };
-  if (!product.in_stock) return { success: false, error: `${product.name} is out of stock` };
+  let matchedProduct: { name: string; price: number; inStock: boolean } | null = null;
+
+  if (isOdooConfigured()) {
+    try {
+      const odooProducts = await odooSearchProducts(50);
+      const found = odooProducts.find((p) => p.name.toLowerCase().includes(query));
+      if (found) matchedProduct = { name: found.name, price: found.list_price, inStock: true };
+    } catch (err) {
+      console.error('[Odoo 20] Fallback to PostgreSQL for createOrder lookup:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  if (!matchedProduct) {
+    const prodRes = await pool.query<DbProduct>(
+      `SELECT id, name, category, price, in_stock
+       FROM products
+       WHERE LOWER(name) LIKE $1 OR LOWER(category) LIKE $1
+       ORDER BY id
+       LIMIT 1;`,
+      [`%${query}%`]
+    );
+    const dbProd = prodRes.rows[0];
+    if (dbProd) {
+      matchedProduct = { name: dbProd.name, price: dbProd.price, inStock: dbProd.in_stock };
+    }
+  }
+
+  if (!matchedProduct) return { success: false, error: 'Product not found' };
+  if (!matchedProduct.inStock) return { success: false, error: `${matchedProduct.name} is out of stock` };
 
   const cleanName = customerName.trim();
   const cleanPhone = phone.trim();
@@ -187,11 +244,24 @@ async function createOrder(
     `INSERT INTO orders (id, product_name, price, customer_name, phone)
      VALUES ($1, $2, $3, $4, $5)
      RETURNING id, product_name, price, customer_name, phone, created_at;`,
-    [orderId, product.name, product.price, cleanName, cleanPhone]
+    [orderId, matchedProduct.name, matchedProduct.price, cleanName, cleanPhone]
   );
 
   const newOrder = mapOrder(insertRes.rows[0]);
   notifyN8nNewOrder(newOrder);
+  if (isOdooConfigured()) {
+    odooCreateCrmLead({
+      orderId: newOrder.id,
+      productName: newOrder.productName,
+      price: newOrder.price,
+      customerName: newOrder.customerName,
+      phone: newOrder.phone,
+    })
+      .then((res) => console.log(`[Odoo 20] Created CRM Lead ${res.leadId} for order ${newOrder.id}`))
+      .catch((err: unknown) =>
+        console.error(`[Odoo 20] Failed to create CRM lead for ${newOrder.id}:`, err instanceof Error ? err.message : err)
+      );
+  }
   return { success: true, order: newOrder };
 }
 
@@ -550,6 +620,7 @@ const server = createServer(async (req, res) => {
         status: 'ok',
         storage: 'PostgreSQL + pgvector',
         dbConnected: dbOk.rowCount === 1,
+        odooConfigured: isOdooConfigured(),
         model: MODEL,
       });
     }
@@ -568,6 +639,16 @@ const server = createServer(async (req, res) => {
       const sessionId = String(body.sessionId ?? 'default').trim() || 'default';
       if (!message) return sendJson(res, 400, { error: 'message is required' });
       return sendJson(res, 200, await handleChat(sessionId, message));
+    }
+
+    if (method === 'POST' && url === '/api/odoo/sync-invoice') {
+      const body = await readJsonBody(req);
+      const parsed = InvoiceSchema.safeParse(body.invoice);
+      if (!parsed.success) {
+        return sendJson(res, 400, { error: 'Invalid invoice payload', issues: parsed.error.issues });
+      }
+      const result = await odooCreateDraftVendorBill(parsed.data);
+      return sendJson(res, 200, { success: true, ...result });
     }
 
     if (method === 'POST' && url === '/api/invoice') {
