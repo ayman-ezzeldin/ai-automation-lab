@@ -10,15 +10,19 @@
     "step4": "tsx step4-invoice-vision.ts",
     "step5": "tsx step5-server.ts",
     "step6": "tsx step5-server.ts",
-    "step7": "tsx step7-rag.ts"
+    "step7": "tsx step7-rag.ts",
+    "step9:seed": "tsx step9-db.ts",
+    "step9": "tsx step9-server.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
     "dotenv": "^16.4.7",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

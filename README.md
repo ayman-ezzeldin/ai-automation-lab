@@ -117,3 +117,20 @@ Connects `createOrder` in `step5-server.ts` to a self-hosted **`n8n`** workflow 
 4. Place an order in **`http://localhost:3000`** and watch `n8n` receive and format the Arabic order notification!
 5. *(Optional)* Attach a **Telegram (`Send a text message`)** node after `Format Order Message` using `{{ $json.notificationText }}` (with `Append n8n Attribution` disabled) to receive instant real-time order alerts on your phone.
 6. Publish/Activate the workflow in `n8n` and switch `.env` to `/webhook/new-order` so alerts fire automatically without manual test runs.
+
+## Step 9: PostgreSQL + `pgvector` Persistence
+
+Replaces the in-memory session map, `products` array, `orders.json`, and in-RAM RAG vectors with a real **PostgreSQL 16 + `pgvector`** database:
+
+- **`products`**: Store catalog (seeded automatically on first run)
+- **`orders`**: Persistent customer orders (still triggers `n8n` -> Telegram webhook!)
+- **`chat_messages`**: Persistent per-`sessionId` conversation history (survives server restarts!)
+- **`policy_chunks`**: Policy chunks + `vector(3072)` embeddings from `gemini-embedding-2`, queried via SQL cosine distance (`<=>`)
+
+Run Step 9:
+```bash
+docker compose up -d
+npm run step9:seed
+npm run step9
+```
+Then open **`http://localhost:3000`** (same Web Dashboard — now backed by PostgreSQL + `pgvector`!).
